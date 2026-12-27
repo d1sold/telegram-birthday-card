@@ -140,8 +140,8 @@
     const cyaw=Math.cos(yaw), syaw=Math.sin(yaw);
     const x=point.x*cyaw-point.y*syaw;
     const depth=point.x*syaw+point.y*cyaw;
-    const scale=Math.min(W,H)*0.68/(1.55-depth*0.30);
-    return { x:W/2+x*scale, y:H*.47-point.z*scale, depth };
+    const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
+    return { x:W/2+x*scale, y:H*.52-point.z*scale, depth };
   }
   function rotateNormal(normal, yaw) {
     const c=Math.cos(yaw), s=Math.sin(yaw);
@@ -185,7 +185,7 @@
   function renderBloom(t) {
     rctx.clearRect(0,0,W,H);
     const {cells}=buildCells(t);
-    const cx=W/2, cy=H*.47;
+    const cx=W/2, cy=H*.52;
     const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
     glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
     rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
