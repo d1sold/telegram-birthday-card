@@ -1,0 +1,96 @@
+import asyncio
+import html
+import os
+import sys
+from urllib.parse import quote
+
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.filters import Command, CommandStart
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+WEB_APP_URL = os.getenv("WEB_APP_URL", "").strip().rstrip("/")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "podzravki_app").strip().lstrip("@")
+DEFAULT_RECIPIENT = os.getenv("CARD_RECIPIENT", "тебя").strip() or "тебя"
+SENDER_NAME = os.getenv("SENDER_NAME", "твоего человека").strip() or "твоего человека"
+
+if not BOT_TOKEN:
+    raise RuntimeError("Не задан BOT_TOKEN в .env")
+if not WEB_APP_URL.startswith("https://"):
+    raise RuntimeError("WEB_APP_URL должен начинаться с https:// (Telegram Web App требует HTTPS)")
+
+router = Router()
+
+
+def share_url() -> str:
+    bot_link = f"https://t.me/{BOT_USERNAME}?start=card"
+    share_text = "Я сделал для тебя маленькую открытку к дню рождения и Новому году 💌"
+    return f"https://t.me/share/url?url={quote(bot_link)}&text={quote(share_text)}"
+
+
+def card_keyboard(recipient: str) -> InlineKeyboardMarkup:
+    query = f"name={quote(recipient)}&from={quote(SENDER_NAME)}"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="Открыть открытку ✨", web_app=WebAppInfo(url=f"{WEB_APP_URL}?{query}"))]
+            , [InlineKeyboardButton(text="Отправить ей 💌", url=share_url())]
+        ]
+    )
+
+
+def card_text(recipient: str) -> str:
+    safe_recipient = html.escape(recipient)
+    return (
+        f"Для <b>{safe_recipient}</b> 🌹\n\n"
+        "У меня есть для тебя маленькое чудо.\n"
+        "Нажми кнопку — оно откроется ✨"
+    )
+
+
+@router.message(CommandStart())
+async def start_handler(message: Message) -> None:
+    await message.answer(card_text(DEFAULT_RECIPIENT), reply_markup=card_keyboard(DEFAULT_RECIPIENT))
+
+
+@router.message(Command("share"))
+async def share_handler(message: Message) -> None:
+    await message.answer(
+        "Нажми кнопку ниже и выбери её чат. Она получит ссылку, откроет бота и увидит открытку.",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="Отправить ей 💌", url=share_url())]]
+        ),
+    )
+
+
+@router.message(Command("card"))
+async def card_handler(message: Message) -> None:
+    # /card Алина — персональная подпись для получателя.
+    parts = message.text.split(maxsplit=1) if message.text else []
+    recipient = parts[1].strip() if len(parts) == 2 and parts[1].strip() else DEFAULT_RECIPIENT
+    await message.answer(card_text(recipient), reply_markup=card_keyboard(recipient))
+
+
+@router.message(F.web_app_data)
+async def web_app_data_handler(message: Message) -> None:
+    # Web App может вернуть короткое подтверждение, если пользователь нажал «обнять».
+    await message.answer("Я увидел твою улыбку 💌")
+
+
+async def main() -> None:
+    bot = Bot(BOT_TOKEN)
+    dp = Dispatcher()
+    dp.include_router(router)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

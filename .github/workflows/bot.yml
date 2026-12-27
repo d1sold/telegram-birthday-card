@@ -1,0 +1,25 @@
+name: Telegram card bot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Run Telegram bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          WEB_APP_URL: https://d1sold.github.io/telegram-birthday-card/
+          BOT_USERNAME: pozdravki_app
+          CARD_RECIPIENT: тебя
+          SENDER_NAME: твоего человека
+        run: python bot.py
