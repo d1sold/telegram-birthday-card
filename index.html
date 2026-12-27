@@ -136,16 +136,15 @@
     const rim = Math.pow(1 - Math.abs(normal.y), 2) * 0.35;
     return 0.10 + 0.78 * diffuse + rim;
   }
+  // The source rotates the flower around its vertical axis before projecting
+  // it to the terminal.  Keeping the y coordinate on screen preserves the
+  // layered, top-facing rose silhouette from the video.
   function project(point, yaw) {
     const cyaw=Math.cos(yaw), syaw=Math.sin(yaw);
-    const x=point.x*cyaw-point.y*syaw;
-    const depth=point.x*syaw+point.y*cyaw;
+    const x=point.x*cyaw-point.z*syaw;
+    const depth=point.x*syaw+point.z*cyaw;
     const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
-    return { x:W/2+x*scale, y:H*.52-point.z*scale, depth };
-  }
-  function rotateNormal(normal, yaw) {
-    const c=Math.cos(yaw), s=Math.sin(yaw);
-    return normalize({x:normal.x*c-normal.y*s,y:normal.x*s+normal.y*c,z:normal.z});
+    return { x:W/2+x*scale, y:H*.52+point.y*scale, depth };
   }
   function cellKey(x,y) { return x + ':' + y; }
 
@@ -172,7 +171,7 @@
         // screen.put(x, y, ch, ...) keeps the closest depth in zbuf.
         const key=cellKey(x,y), old=cells.get(key);
         if (old && old.depth <= q.depth) continue;
-        const n=rotateNormal(sample.n,yaw), intensity=clamp(shade(n),0,1);
+        const intensity=clamp(shade(sample.n),0,1);
         const ch=WORD[((x + y*3) % WORD.length + WORD.length) % WORD.length];
         if (ch === ' ') continue;
         const reveal=ease(clamp((bloom*1.25 - u*.55 - layer*.035)*2.1,0,1));
