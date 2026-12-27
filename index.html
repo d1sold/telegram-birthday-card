@@ -85,65 +85,70 @@
   const rose = document.getElementById('rose');
   const sctx = space.getContext('2d');
   const rctx = rose.getContext('2d');
-  let W = 0, H = 0, dpr = 1, start = performance.now(), frame;
-  const glyphs = [], stars = [];
-  const rnd = (a,b) => a + Math.random() * (b-a);
+  const stars = [];
+  // The animation below is a browser port of the bloom.py scene from the video.
+  // Petals are sampled as a small 3D surface and written through a cell z-buffer,
+  // so the visible character is chosen by depth exactly like screen.put(...).
+  const WORD = 'для тебя ';
+  const LAYERS = [[3, .30], [4, .42], [5, .55], [5, .67], [6, .80]];
   const clamp = (x,a,b) => Math.max(a, Math.min(b,x));
-  const smooth = x => x*x*(3-2*x);
-  const easeOut = x => 1 - Math.pow(1-x,3);
+  const ease = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
+  const mix = (a,b,t) => a + (b-a)*t;
+  const normalize = (v) => { const m=Math.hypot(v.x,v.y,v.z)||1; return {x:v.x/m,y:v.y/m,z:v.z/m}; };
   const hash = n => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+  const rnd = (a,b) => a + Math.random() * (b-a);
+  let W = 0, H = 0, dpr = 1, start = performance.now(), frame;
+  let lastFrame = performance.now(), dissolveParticles = null;
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     for (const c of [space, rose]) { c.width = W*dpr; c.height = H*dpr; c.style.width = W+'px'; c.style.height = H+'px'; }
     sctx.setTransform(dpr,0,0,dpr,0,0); rctx.setTransform(dpr,0,0,dpr,0,0);
-    makeStars(); makeRose();
+    makeStars();
   }
   function makeStars() {
     stars.length = 0;
     for (let i=0; i<70; i++) stars.push({x:rnd(0,W), y:rnd(0,H), r:rnd(.4,1.5), a:rnd(.18,.7), tw:rnd(.4,1.4), p:rnd(0,Math.PI*2)});
   }
-  // Build one fixed ASCII grid. Every character keeps its own trajectory, so the
-  // animation stays fluid and never jitters from frame-to-frame randomness.
-  function makeRose() {
-    glyphs.length = 0;
-    const cellW = 6.1, cellH = 9.2, roseW = Math.min(W*.78, 360), roseH = Math.min(H*.42, 330);
-    const cols = Math.max(34, Math.floor(roseW/cellW));
-    const rows = Math.max(28, Math.floor(roseH/cellH));
-    const cx = W/2, cy = H*.46;
-    const alphabet = '·.:+*x#%@';
-    let order = 0;
-    for (let row=0; row<rows; row++) {
-      const ny = (row/(rows-1))*2-1;
-      for (let col=0; col<cols; col++) {
-        const nx = (col/(cols-1))*2-1;
-        const r = Math.hypot(nx, ny/1.05), a = Math.atan2(ny/1.05, nx);
-        const boundary = .52 + .22*Math.cos(5*a) + .095*Math.cos(10*a) + .035*Math.sin(15*a);
-        const inside = r < boundary;
-        const inner = r < .34 + .07*Math.cos(4*a + r*8);
-        const petalLines = .5 + .5*Math.sin(5*a + r*18 + Math.sin(a*3)*.7);
-        const edge = clamp((boundary-r)/.22, 0, 1);
-        const intensity = clamp((inside ? .28 + .58*(1-r/Math.max(boundary,.01)) + .14*petalLines : 0) + (inner ? .13 : 0), 0, 1);
-        if (!inside || hash(order*1.37+3) > .84 + intensity*.15) { order++; continue; }
-        const tx = cx + nx*roseW/2, ty = cy + ny*roseH/2;
-        const h = hash(order+9), phase = hash(order+31)*Math.PI*2;
-        const glyphIndex = clamp(Math.floor(intensity*(alphabet.length-1) + (edge>.7?1:0)), 0, alphabet.length-1);
-        glyphs.push({ tx, ty, glyphIndex, phase, hue: h<.12 ? 48+h*35 : 335+h*24,
-          delay: (r/.95)*2.1 + h*1.55, exitDelay: h*1.7, scatterX: cx+(hash(order+40)-.5)*W*.9,
-          scatterY: cy+(hash(order+70)-.5)*H*.6, exitAngle: hash(order+90)*Math.PI*2, seed: h });
-        order++;
-      }
-    }
-    // A compact golden spiral in the heart keeps the centre readable.
-    for (let i=0; i<90; i++) {
-      const u=i/89, a=u*Math.PI*5.2, rad=5+u*42;
-      const h=hash(i+811), phase=hash(i+901)*Math.PI*2;
-      glyphs.push({tx:cx+Math.cos(a)*rad, ty:cy+Math.sin(a)*rad*.72, glyphIndex:5+Math.floor(h*4), phase,
-        hue:45+h*18, delay:.35+u*1.3, exitDelay:h*1.5, scatterX:cx+(h-.5)*W*.6, scatterY:cy+(hash(i+930)-.5)*H*.45,
-        exitAngle:hash(i+960)*Math.PI*2, seed:h});
-    }
+
+  // Equivalent to petal(layer, i, u, v, bloom) in bloom.py.
+  function petal(layer, i, u, v, bloom) {
+    const [k, length] = LAYERS[layer];
+    const phi = 2 * Math.PI * i / k + layer * 0.07;
+    const tilt = mix(0.06, 0.30 + layer * 0.21, ease(bloom));
+    const a = tilt + (0.12 + layer * 0.035 + ease(bloom) * 0.09) * u * u;
+    const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
+    const along = u * length;
+    const side = v * width;
+    // along(...) in the source is the curved radial section.  x/y are the
+    // section plane, z is the petal's height, then rotate(phi, ...) wraps it.
+    const lx = along * Math.cos(a) - side * Math.sin(a);
+    const ly = along * Math.sin(a) + side * Math.cos(a);
+    const lz = side * 0.62 + Math.sin(Math.PI*u) * width * 0.14;
+    const cp=Math.cos(phi), sp=Math.sin(phi);
+    const p = { x: lx*cp-ly*sp, y: lx*sp+ly*cp, z: lz };
+    const n0 = normalize({ x: -Math.sin(a), y: Math.cos(a), z: 0.55*(1-Math.abs(v)) });
+    return { p, n: normalize({ x:n0.x*cp-n0.y*sp, y:n0.x*sp+n0.y*cp, z:n0.z }), u, layer };
   }
+  function shade(normal, light={x:-.45,y:-.70,z:.55}) {
+    const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
+    const rim = Math.pow(1 - Math.abs(normal.y), 2) * 0.35;
+    return 0.10 + 0.78 * diffuse + rim;
+  }
+  function project(point, yaw) {
+    const cyaw=Math.cos(yaw), syaw=Math.sin(yaw);
+    const x=point.x*cyaw-point.y*syaw;
+    const depth=point.x*syaw+point.y*cyaw;
+    const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
+    return { x:W/2+x*scale, y:H*.47-point.z*scale, depth };
+  }
+  function rotateNormal(normal, yaw) {
+    const c=Math.cos(yaw), s=Math.sin(yaw);
+    return normalize({x:normal.x*c-normal.y*s,y:normal.x*s+normal.y*c,z:normal.z});
+  }
+  function cellKey(x,y) { return x + ':' + y; }
+
   function drawSpace(t) {
     sctx.clearRect(0,0,W,H);
     for (const st of stars) { const a=st.a*(.72+.28*Math.sin(t*st.tw+st.p)); sctx.fillStyle=`rgba(255,150,190,${a})`; sctx.beginPath(); sctx.arc(st.x,st.y,st.r,0,Math.PI*2); sctx.fill(); }
@@ -152,38 +157,73 @@
       for (let i=0;i<5;i++) { const ang = i*1.25 + t*.25, x=W*(.18+i*.16), y=H*(.2+.08*(i%2)); sctx.strokeStyle=`rgba(255,112,159,${(1-p)*.65})`; sctx.lineWidth=1; sctx.beginPath(); sctx.arc(x,y,18+p*65,ang,ang+1.6); sctx.stroke(); }
     }
   }
-  function drawRose(t) {
-    rctx.clearRect(0,0,W,H);
-    rctx.font='700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
-    rctx.textAlign='center'; rctx.textBaseline='middle';
-    rctx.globalCompositeOperation='lighter';
-    const breathe = 1 + .018*Math.sin(t*1.7), turn = .035*Math.sin(t*.9), cx=W/2, cy=H*.46;
-    const glow = rctx.createRadialGradient(cx,cy,10,cx,cy,Math.min(W,H)*.25);
-    glow.addColorStop(0,'rgba(255,42,122,.14)'); glow.addColorStop(1,'rgba(255,42,122,0)');
-    rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.25,cy-Math.min(W,H)*.25,Math.min(W,H)*.5,Math.min(W,H)*.5);
-    for (const g of glyphs) {
-      const build=smooth(clamp((t-.25-g.delay)/2.75,0,1));
-      const q=easeOut(build), ox=g.tx-cx, oy=g.ty-cy;
-      const rx=(ox*Math.cos(turn)-oy*Math.sin(turn))*breathe+cx;
-      const ry=(ox*Math.sin(turn)+oy*Math.cos(turn))*breathe+cy;
-      let x=g.scatterX+(rx-g.scatterX)*q, y=g.scatterY+(ry-g.scatterY)*q;
-      const d=smooth(clamp((t-11.45-g.exitDelay)/3.55,0,1));
-      x+=Math.cos(g.exitAngle)*d*d*72; y-=d*d*(78+42*g.seed);
-      const alpha=clamp(q*(1-d)*(.48+.42*g.seed),0,1); if(alpha<=.01) continue;
-      const flicker=Math.sin(t*2.15+g.phase)*.7;
-      const idx=clamp(Math.round(g.glyphIndex+flicker),0,8);
-      rctx.fillStyle=`hsla(${g.hue}, 94%, ${g.hue<100?68:65}%, ${alpha})`;
-      rctx.fillText('·.:+*x#%@'[idx],x,y);
+
+  function buildCells(t) {
+    const bloom=ease((t-0.7)/4.3), yaw=t*0.45;
+    const cellW = 7.0, cellH = 10.5;
+    const cells = new Map();
+    for (let layer=0; layer<LAYERS.length; layer++) {
+      const [k] = LAYERS[layer];
+      for (let i=0;i<k;i++) for (let gu=0;gu<16;gu++) for (let gv=0;gv<13;gv++) {
+        const u=(gu+0.5)/16, v=(gv/12)*2-1;
+        const sample=petal(layer,i,u,v,bloom), q=project(sample.p,yaw);
+        const x=Math.round(q.x/cellW), y=Math.round(q.y/cellH);
+        if (x<0 || y<0 || q.x>W || q.y>H) continue;
+        // screen.put(x, y, ch, ...) keeps the closest depth in zbuf.
+        const key=cellKey(x,y), old=cells.get(key);
+        if (old && old.depth <= q.depth) continue;
+        const n=rotateNormal(sample.n,yaw), intensity=clamp(shade(n),0,1);
+        const ch=WORD[((x + y*3) % WORD.length + WORD.length) % WORD.length];
+        if (ch === ' ') continue;
+        const reveal=ease(clamp((bloom*1.25 - u*.55 - layer*.035)*2.1,0,1));
+        cells.set(key,{x:x*cellW,y:y*cellH,depth:q.depth,ch,intensity,alpha:.14+.86*reveal,seed:hash(x*17+y*31+layer*7)});
+      }
     }
-    rctx.globalCompositeOperation='source-over';
+    return {cells, cellW, cellH};
+  }
+
+  function renderBloom(t) {
+    rctx.clearRect(0,0,W,H);
+    const {cells}=buildCells(t);
+    const cx=W/2, cy=H*.47;
+    const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
+    glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
+    rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
+    rctx.font='700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.textAlign='center'; rctx.textBaseline='middle';
+    rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.55)';
+    for (const cell of cells.values()) {
+      const l=cell.intensity;
+      rctx.fillStyle=`rgba(255,${Math.round(70+120*l)},${Math.round(125+85*l)},${cell.alpha})`;
+      rctx.fillText(cell.ch,cell.x,cell.y);
+    }
+    rctx.shadowBlur=0; rctx.globalCompositeOperation='source-over';
+    return cells;
+  }
+  function beginDissolve(t) {
+    if (dissolveParticles) return;
+    const {cells}=buildCells(10.6);
+    dissolveParticles=[];
+    for (const c of cells.values()) dissolveParticles.push({ ...c, x:c.x, y:c.y, vx:10+hash(c.x+c.y)*34, phase:hash(c.x*2+c.y*5)*Math.PI*2, alpha:c.alpha });
+  }
+  function dissolve(t, dt) {
+    beginDissolve(t);
+    rctx.clearRect(0,0,W,H); rctx.font='700 10px ui-monospace, SFMono-Regular, Menlo, monospace'; rctx.textAlign='center'; rctx.textBaseline='middle';
+    rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.45)';
+    for (const p of dissolveParticles) {
+      p.vx += 60 * dt; p.x += p.vx * dt; p.y += Math.sin(t*3+p.phase) * 18 * dt; p.alpha *= Math.exp(-1.7*dt);
+      if (p.alpha < .01) continue;
+      rctx.fillStyle=`rgba(255,145,205,${p.alpha})`; rctx.fillText(p.ch,p.x,p.y);
+    }
+    rctx.shadowBlur=0; rctx.globalCompositeOperation='source-over';
   }
   function hearts() {
     const scene=document.querySelector('.scene');
     for (let i=0;i<7;i++) { const el=document.createElement('span'); el.className='heart'; el.textContent=i%3===0?'✦':'·'; el.style.left=rnd(5,95)+'%'; el.style.bottom=rnd(-5,25)+'%'; el.style.animationDelay=rnd(0,4)+'s'; el.style.animationDuration=rnd(5.5,9)+'s'; el.style.setProperty('--drift',rnd(-60,60)+'px'); scene.appendChild(el); }
   }
-  function loop(now) { const t=(now-start)/1000; drawSpace(t); drawRose(t); frame=requestAnimationFrame(loop); if (t>15.5) { cancelAnimationFrame(frame); document.getElementById('lineTwo').classList.add('show'); document.getElementById('restart').classList.add('show'); } }
-  function begin() { start=performance.now(); document.getElementById('lineOne').classList.add('show'); document.getElementById('lineTwo').classList.remove('show'); document.getElementById('restart').classList.remove('show'); cancelAnimationFrame(frame); requestAnimationFrame(loop); }
-  document.getElementById('restart').addEventListener('click', () => { makeRose(); begin(); });
+  function loop(now) { const t=(now-start)/1000, dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000)); lastFrame=now; drawSpace(t); if (t < 10.6) renderBloom(t); else dissolve(t,dt); frame=requestAnimationFrame(loop); if (t>15.5) { cancelAnimationFrame(frame); document.getElementById('lineTwo').classList.add('show'); document.getElementById('restart').classList.add('show'); } }
+  function begin() { start=performance.now(); lastFrame=start; dissolveParticles=null; document.getElementById('lineOne').classList.add('show'); document.getElementById('lineTwo').classList.remove('show'); document.getElementById('restart').classList.remove('show'); cancelAnimationFrame(frame); requestAnimationFrame(loop); }
+  document.getElementById('restart').addEventListener('click', () => { begin(); });
   document.getElementById('hug').addEventListener('click', () => { tg?.sendData(JSON.stringify({action:'hug', recipient})); document.getElementById('hug').textContent='Объятие отправлено 💗'; });
   window.addEventListener('resize', resize); resize(); hearts(); begin();
 })();
