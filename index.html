@@ -62,7 +62,7 @@
     <canvas id="rose" aria-hidden="true"></canvas>
     <div class="top">
       <div class="eyebrow">31 декабря · 1 января</div>
-      <h1>Для <span id="recipient">тебя</span><span class="cursor"></span></h1>
+      <h1 id="headline">Для тебя<span class="cursor"></span></h1>
     </div>
     <div class="message">
       <p id="lineOne">Даже если между нами расстояние, в этот момент я рядом с тобой.</p>
@@ -79,7 +79,8 @@
   tg?.ready(); tg?.expand();
   const params = new URLSearchParams(location.search);
   const recipient = params.get('name') || 'тебя';
-  document.getElementById('recipient').textContent = recipient;
+  const headline = document.getElementById('headline');
+  headline.firstChild.textContent = recipient === 'тебя' ? 'Для тебя' : `${recipient}, это для тебя`;
 
   const space = document.getElementById('space');
   const rose = document.getElementById('rose');
@@ -120,20 +121,22 @@
     const tilt = mix(0.06, 0.30 + layer * 0.21, opened);
     const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
     const radial = u * length;
-    const side = v * width * 0.62;
+    const side = v * width * 0.28;
     // Curving the centerline in the flower plane makes the nested spiral that
     // is visible in the terminal animation.  Tilt is retained as petal camber
     // and depth, exactly where the original bloom parameter affects the form.
-    const curl = (0.24 + layer * 0.07 + opened * 0.22) * u * u;
+    const curl = (1.55 + layer * 0.28 + opened * 0.82) * u * u;
     const angle = phi + curl;
     const cp=Math.cos(angle), sp=Math.sin(angle);
     const x = radial * cp - side * sp;
     const y = radial * sp + side * cp;
     const camber = Math.sin(Math.PI * u) * (0.07 + layer * 0.022 + opened * 0.08);
-    const z = layer * 0.035 + camber + radial * Math.sin(tilt) * 0.22 + side * 0.18 + (1 - Math.abs(v)) * 0.08;
+    const ridge = Math.cos(Math.PI * v) * 0.08;
+    const turnRelief = Math.sin(angle * 2 + layer * 0.8) * Math.sin(Math.PI * u) * 0.14;
+    const z = layer * 0.03 - (1 - Math.abs(v)) * 0.52 + camber + ridge + turnRelief * 0.25 + radial * Math.sin(tilt) * 0.12 + side * 0.10;
     const p = { x, y, z };
-    const n = normalize({ x: 0.35 * cp, y: 0.35 * sp, z: 0.82 });
-    return { p, n, u, layer };
+    const n = normalize({ x: cp * (0.72 - 0.44 * u), y: sp * (0.72 - 0.44 * u), z: 0.44 + 0.62 * Math.sin(Math.PI * u) + 0.25 * Math.cos(Math.PI * v) });
+    return { p, n, u, v, layer };
   }
   function shade(normal, light={x:-.45,y:-.70,z:.55}) {
     const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
@@ -167,7 +170,7 @@
 
   function buildCells(t) {
     const bloom=ease((t-0.7)/4.3), yaw=t*0.45;
-    const cellW = 7.0, cellH = 10.5;
+    const cellW = 5.2, cellH = 8.2;
     const cells = new Map();
     for (let layer=0; layer<LAYERS.length; layer++) {
       const [k] = LAYERS[layer];
@@ -179,11 +182,12 @@
         // screen.put(x, y, ch, ...) keeps the closest depth in zbuf.
         const key=cellKey(x,y), old=cells.get(key);
         if (old && old.depth <= q.depth) continue;
-        const intensity=clamp(shade(sample.n),0,1);
+        const edgeLight=0.28 + 0.72 * (1 - Math.abs(sample.v));
+        const intensity=clamp(shade(sample.n) * edgeLight,0,1);
         const ch=WORD[((x + y*3) % WORD.length + WORD.length) % WORD.length];
         if (ch === ' ') continue;
         const reveal=ease(clamp((bloom*1.25 - u*.55 - layer*.035)*2.1,0,1));
-        cells.set(key,{x:x*cellW,y:y*cellH,depth:q.depth,ch,intensity,alpha:.14+.86*reveal,seed:hash(x*17+y*31+layer*7)});
+        cells.set(key,{x:x*cellW,y:y*cellH,depth:q.depth,ch,intensity,layer,alpha:(.14+.86*reveal)*(0.35+0.65*edgeLight),seed:hash(x*17+y*31+layer*7)});
       }
     }
     return {cells, cellW, cellH};
@@ -196,12 +200,13 @@
     const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
     glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
     rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
-    rctx.font='700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.font='700 8px ui-monospace, SFMono-Regular, Menlo, monospace';
     rctx.textAlign='center'; rctx.textBaseline='middle';
     rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.55)';
     for (const cell of cells.values()) {
       const l=cell.intensity;
-      rctx.fillStyle=`rgba(255,${Math.round(35+185*l)},${Math.round(65+185*l)},${cell.alpha})`;
+      const layerTint = 12 * ((cell.layer || 0) / (LAYERS.length - 1));
+      rctx.fillStyle=`rgba(255,${Math.round(32+170*l+layerTint)},${Math.round(58+170*l+layerTint)},${cell.alpha})`;
       rctx.fillText(cell.ch,cell.x,cell.y);
     }
     rctx.shadowBlur=0; rctx.globalCompositeOperation='source-over';
@@ -215,7 +220,7 @@
   }
   function dissolve(t, dt) {
     beginDissolve(t);
-    rctx.clearRect(0,0,W,H); rctx.font='700 10px ui-monospace, SFMono-Regular, Menlo, monospace'; rctx.textAlign='center'; rctx.textBaseline='middle';
+    rctx.clearRect(0,0,W,H); rctx.font='700 8px ui-monospace, SFMono-Regular, Menlo, monospace'; rctx.textAlign='center'; rctx.textBaseline='middle';
     rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.45)';
     for (const p of dissolveParticles) {
       p.vx += 60 * dt; p.x += p.vx * dt; p.y += Math.sin(t*3+p.phase) * 18 * dt; p.alpha *= Math.exp(-1.7*dt);

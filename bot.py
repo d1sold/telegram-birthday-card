@@ -63,8 +63,9 @@ def card_keyboard(recipient: str) -> InlineKeyboardMarkup:
 
 def card_text(recipient: str) -> str:
     safe_recipient = html.escape(recipient)
+    title = "Это для тебя 🌹" if recipient == DEFAULT_RECIPIENT else f"<b>{safe_recipient}, это для тебя</b> 🌹"
     return (
-        f"Для <b>{safe_recipient}</b> 🌹\n\n"
+        f"{title}\n\n"
         "У меня есть для тебя маленькое чудо.\n"
         "Нажми кнопку — оно откроется ✨"
     )
