@@ -120,17 +120,17 @@
     const tilt = mix(0.06, 0.30 + layer * 0.21, opened);
     const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
     const radial = u * length;
-    const side = v * width;
+    const side = v * width * 0.62;
     // Curving the centerline in the flower plane makes the nested spiral that
     // is visible in the terminal animation.  Tilt is retained as petal camber
     // and depth, exactly where the original bloom parameter affects the form.
-    const curl = (0.16 + layer * 0.055 + opened * 0.16) * u * u;
+    const curl = (0.24 + layer * 0.07 + opened * 0.22) * u * u;
     const angle = phi + curl;
     const cp=Math.cos(angle), sp=Math.sin(angle);
     const x = radial * cp - side * sp;
     const y = radial * sp + side * cp;
     const camber = Math.sin(Math.PI * u) * (0.07 + layer * 0.022 + opened * 0.08);
-    const z = camber + radial * Math.sin(tilt) * 0.12 + side * 0.055;
+    const z = layer * 0.035 + camber + radial * Math.sin(tilt) * 0.22 + side * 0.18 + (1 - Math.abs(v)) * 0.08;
     const p = { x, y, z };
     const n = normalize({ x: 0.35 * cp, y: 0.35 * sp, z: 0.82 });
     return { p, n, u, layer };
