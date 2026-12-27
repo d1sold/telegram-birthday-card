@@ -5,6 +5,7 @@ import sys
 from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, F, Router
+from aiogram.enums import ParseMode
 from aiogram.filters import Command, CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 from dotenv import load_dotenv
@@ -52,7 +53,7 @@ def card_text(recipient: str) -> str:
 
 @router.message(CommandStart())
 async def start_handler(message: Message) -> None:
-    await message.answer(card_text(DEFAULT_RECIPIENT), reply_markup=card_keyboard(DEFAULT_RECIPIENT))
+    await message.answer(card_text(DEFAULT_RECIPIENT), reply_markup=card_keyboard(DEFAULT_RECIPIENT), parse_mode=ParseMode.HTML)
 
 
 @router.message(Command("share"))
@@ -70,7 +71,7 @@ async def card_handler(message: Message) -> None:
     # /card Алина — персональная подпись для получателя.
     parts = message.text.split(maxsplit=1) if message.text else []
     recipient = parts[1].strip() if len(parts) == 2 and parts[1].strip() else DEFAULT_RECIPIENT
-    await message.answer(card_text(recipient), reply_markup=card_keyboard(recipient))
+    await message.answer(card_text(recipient), reply_markup=card_keyboard(recipient), parse_mode=ParseMode.HTML)
 
 
 @router.message(F.web_app_data)
