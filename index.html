@@ -127,9 +127,11 @@
     const radial = along * Math.cos(a);
     const height = along * Math.sin(a);
     const cp=Math.cos(phi), sp=Math.sin(phi);
-    const p = { x: radial*cp-side*sp, y: radial*sp+side*cp, z: height };
-    const n0 = normalize({ x: -Math.sin(a), y: 0.34*(1-Math.abs(v)), z: Math.cos(a) });
-    return { p, n: normalize({ x:n0.x*cp-n0.y*sp, y:n0.x*sp+n0.y*cp, z:n0.z }), u, layer };
+    // World Y is the petal height.  X/Z form the radial plane, matching the
+    // top-facing flower in the source clip instead of turning width into height.
+    const p = { x: radial*cp-side*sp, y: height, z: radial*sp+side*cp };
+    const n0 = normalize({ x: -Math.sin(a), y: Math.cos(a), z: 0.34*(1-Math.abs(v)) });
+    return { p, n: normalize({ x:n0.x*cp-n0.z*sp, y:n0.y, z:n0.x*sp+n0.z*cp }), u, layer };
   }
   function shade(normal, light={x:-.45,y:-.70,z:.55}) {
     const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
@@ -144,7 +146,7 @@
     const x=point.x*cyaw-point.z*syaw;
     const depth=point.x*syaw+point.z*cyaw;
     const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
-    return { x:W/2+x*scale, y:H*.52+point.y*scale, depth };
+    return { x:W/2+x*scale, y:H*.46-point.y*scale, depth };
   }
   function cellKey(x,y) { return x + ':' + y; }
 
@@ -184,7 +186,7 @@
   function renderBloom(t) {
     rctx.clearRect(0,0,W,H);
     const {cells}=buildCells(t);
-    const cx=W/2, cy=H*.52;
+    const cx=W/2, cy=H*.46;
     const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
     glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
     rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
