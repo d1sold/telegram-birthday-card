@@ -116,22 +116,25 @@
   function petal(layer, i, u, v, bloom) {
     const [k, length] = LAYERS[layer];
     const phi = 2 * Math.PI * i / k + layer * 0.07;
-    const tilt = mix(0.06, 0.30 + layer * 0.21, ease(bloom));
-    const a = tilt + (0.12 + layer * 0.035 + ease(bloom) * 0.09) * u * u;
+    const opened = ease(bloom);
+    const tilt = mix(0.06, 0.30 + layer * 0.21, opened);
+    const a = tilt + (0.12 + layer * 0.035 + opened * 0.09) * u * u;
     const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
-    const along = u * length;
+    const radial = u * length;
     const side = v * width;
-    // along(...) lies in the radial/height plane.  The width coordinate is
-    // perpendicular to that section, then rotate(phi, ...) wraps each petal
-    // around the centre like the source terminal renderer.
-    const radial = along * Math.cos(a);
-    const height = along * Math.sin(a);
-    const cp=Math.cos(phi), sp=Math.sin(phi);
-    // World Y is the petal height.  X/Z form the radial plane, matching the
-    // top-facing flower in the source clip instead of turning width into height.
-    const p = { x: radial*cp-side*sp, y: height, z: radial*sp+side*cp };
-    const n0 = normalize({ x: -Math.sin(a), y: Math.cos(a), z: 0.34*(1-Math.abs(v)) });
-    return { p, n: normalize({ x:n0.x*cp-n0.z*sp, y:n0.y, z:n0.x*sp+n0.z*cp }), u, layer };
+    // The source's along()/rotate() pair makes a curved strip in the flower
+    // plane.  Keep the strip in X/Y so every layer forms a visible rosette,
+    // and use Z for the shallow depth that the z-buffer resolves.
+    const bend = (a - 0.05) * 0.62 * u * u;
+    const angle = phi + bend;
+    const faceRadius = radial * (0.90 + 0.10 * Math.cos(a));
+    const cp=Math.cos(angle), sp=Math.sin(angle);
+    const x = faceRadius * cp - side * sp;
+    const y = faceRadius * sp + side * cp;
+    const z = radial * Math.sin(a) * 0.34 + side * 0.24 + Math.sin(Math.PI*u) * width * 0.12;
+    const p = { x, y, z };
+    const n0 = normalize({ x: cp * 0.72 - sp * 0.20, y: sp * 0.72 + cp * 0.20, z: 0.72 });
+    return { p, n: n0, u, layer };
   }
   function shade(normal, light={x:-.45,y:-.70,z:.55}) {
     const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
