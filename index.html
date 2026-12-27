@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#190b1d" />
+  <title>Для тебя 🌹</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #fff5fb;
+      --muted: #d7b8cc;
+      --pink: #ff729d;
+      --rose: #ee2f67;
+      --violet: #7d315f;
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: #190b1d;
+      color: var(--ink);
+      font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .scene { position: relative; width: 100%; height: 100%; isolation: isolate; overflow: hidden; }
+    .scene::before {
+      content: ""; position: absolute; inset: -20%; z-index: -3;
+      background: radial-gradient(circle at 50% 46%, #5a183d 0%, #2a0d2b 34%, #190b1d 72%);
+      animation: breathe 8s ease-in-out infinite;
+    }
+    .scene::after {
+      content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: .14;
+      background-image: radial-gradient(rgba(255,255,255,.25) .6px, transparent .6px);
+      background-size: 4px 4px; mix-blend-mode: screen;
+    }
+    @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    #space, #rose { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #space { z-index: -1; }
+    #rose { z-index: 1; pointer-events: none; }
+    .top { position: absolute; top: max(42px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 3; text-align: center; padding: 0 20px; }
+    .eyebrow { color: var(--muted); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; opacity: .85; }
+    h1 { margin: 10px 0 0; font-size: clamp(26px, 8vw, 39px); font-weight: 500; letter-spacing: .01em; text-shadow: 0 0 22px rgba(255, 104, 158, .45); }
+    .cursor { display: inline-block; width: 2px; height: 1.05em; margin-left: 5px; background: var(--pink); vertical-align: -.12em; animation: blink .9s steps(1) infinite; }
+    @keyframes blink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+    .message { position: absolute; z-index: 3; left: 18px; right: 18px; bottom: max(100px, calc(env(safe-area-inset-bottom) + 86px)); text-align: center; }
+    .message p { margin: 0 auto; max-width: 340px; color: var(--muted); font-size: 15px; line-height: 1.55; opacity: 0; transform: translateY(14px); transition: opacity .8s ease, transform .8s ease; }
+    .message p.show { opacity: 1; transform: translateY(0); }
+    .message strong { color: #ffe7f1; font-weight: 600; }
+    .actions { position: absolute; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); z-index: 5; display: flex; justify-content: center; gap: 10px; padding: 0 18px; }
+    button { border: 0; border-radius: 999px; padding: 13px 20px; color: #fff; background: rgba(255, 114, 157, .18); box-shadow: inset 0 0 0 1px rgba(255, 180, 208, .22), 0 8px 30px rgba(255, 46, 103, .16); font: inherit; font-size: 14px; cursor: pointer; backdrop-filter: blur(12px); }
+    button:active { transform: scale(.97); }
+    .restart { display: none; }
+    .restart.show { display: inline-flex; }
+    .heart { position: absolute; z-index: 2; font-size: 17px; opacity: 0; animation: floatUp 7s linear infinite; filter: drop-shadow(0 0 8px rgba(255, 86, 146, .75)); }
+    @keyframes floatUp { 0% { transform: translate3d(0, 20px, 0) scale(.7); opacity: 0; } 16% { opacity: .8; } 82% { opacity: .35; } 100% { transform: translate3d(var(--drift), -105vh, 0) scale(1.15); opacity: 0; } }
+  </style>
+</head>
+<body>
+  <main class="scene">
+    <canvas id="space" aria-hidden="true"></canvas>
+    <canvas id="rose" aria-hidden="true"></canvas>
+    <div class="top">
+      <div class="eyebrow">31 декабря · 1 января</div>
+      <h1>Для <span id="recipient">тебя</span><span class="cursor"></span></h1>
+    </div>
+    <div class="message">
+      <p id="lineOne">Даже если между нами расстояние, в этот момент я рядом с тобой.</p>
+      <p id="lineTwo"><strong>С днём рождения и с Новым годом ✨</strong><br>Пусть 31 декабря станет началом твоего самого тёплого года.</p>
+    </div>
+    <div class="actions">
+      <button id="hug" type="button">Отправить объятие 💌</button>
+      <button id="restart" class="restart" type="button">Посмотреть ещё раз</button>
+    </div>
+  </main>
+<script>
+(() => {
+  const tg = window.Telegram?.WebApp;
+  tg?.ready(); tg?.expand();
+  const params = new URLSearchParams(location.search);
+  const recipient = params.get('name') || 'тебя';
+  document.getElementById('recipient').textContent = recipient;
+
+  const space = document.getElementById('space');
+  const rose = document.getElementById('rose');
+  const sctx = space.getContext('2d');
+  const rctx = rose.getContext('2d');
+  let W = 0, H = 0, dpr = 1, start = performance.now(), frame;
+  const particles = [], stars = [];
+  const rnd = (a,b) => a + Math.random() * (b-a);
+  const clamp = (x,a,b) => Math.max(a, Math.min(b,x));
+  const ease = x => x < .5 ? 2*x*x : 1 - Math.pow(-2*x+2,2)/2;
+
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    for (const c of [space, rose]) { c.width = W*dpr; c.height = H*dpr; c.style.width = W+'px'; c.style.height = H+'px'; }
+    sctx.setTransform(dpr,0,0,dpr,0,0); rctx.setTransform(dpr,0,0,dpr,0,0);
+    makeStars(); makeRose();
+  }
+  function makeStars() {
+    stars.length = 0;
+    for (let i=0; i<70; i++) stars.push({x:rnd(0,W), y:rnd(0,H), r:rnd(.4,1.5), a:rnd(.18,.7), tw:rnd(.4,1.4), p:rnd(0,Math.PI*2)});
+  }
+  // Rose curve: r = a * (1 - cos(theta)), with soft petals and a glowing core.
+  function makeRose() {
+    particles.length = 0;
+    const cx = W/2, cy = H*.48, scale = Math.min(W,H)*.16;
+    for (let i=0; i<1550; i++) {
+      const t = rnd(0, Math.PI*2), petal = 1 + .22*Math.sin(5*t) + .1*Math.sin(9*t);
+      const radius = scale * (0.32 + .68*Math.sqrt(Math.random())) * petal;
+      const x = cx + Math.cos(t) * radius * (1.05 + .15*Math.sin(3*t));
+      const y = cy + Math.sin(t) * radius * .78;
+      const swirl = Math.sin(t*4 + radius/scale*9);
+      particles.push({x,y, ox:x, oy:y, z:rnd(0,1), size:rnd(.55,1.65), hue:rnd(340,355), phase:rnd(0,Math.PI*2), drift:rnd(-1,1), swirl});
+    }
+    for (let i=0; i<180; i++) particles.push({x:cx+rnd(-14,14), y:cy+rnd(-10,10), ox:cx+rnd(-14,14), oy:cy+rnd(-10,10), z:rnd(.2,1), size:rnd(.8,2.1), hue:rnd(45,58), phase:rnd(0,Math.PI*2), drift:rnd(-1,1), swirl:0});
+  }
+  function drawSpace(t) {
+    sctx.clearRect(0,0,W,H);
+    for (const st of stars) { const a=st.a*(.72+.28*Math.sin(t*st.tw+st.p)); sctx.fillStyle=`rgba(255,150,190,${a})`; sctx.beginPath(); sctx.arc(st.x,st.y,st.r,0,Math.PI*2); sctx.fill(); }
+    if (t > 12.5) {
+      const p = clamp((t-12.5)/2.5,0,1);
+      for (let i=0;i<5;i++) { const ang = i*1.25 + t*.25, x=W*(.18+i*.16), y=H*(.2+.08*(i%2)); sctx.strokeStyle=`rgba(255,112,159,${(1-p)*.65})`; sctx.lineWidth=1; sctx.beginPath(); sctx.arc(x,y,18+p*65,ang,ang+1.6); sctx.stroke(); }
+    }
+  }
+  function drawRose(t) {
+    rctx.clearRect(0,0,W,H); const reveal=clamp((t-.8)/4.8,0,1), fade=1-clamp((t-11.8)/3.2,0,1), cx=W/2, cy=H*.48;
+    rctx.globalCompositeOperation='lighter';
+    for (const p of particles) {
+      const n = Math.sin(p.phase + t*1.8) * 2.2, wave = Math.sin(t*1.6 + p.z*7 + p.swirl*2) * 2.5;
+      const targetX = p.ox + n + wave*p.drift, targetY = p.oy + n*.45 + wave;
+      const scatter = (1-reveal)*rnd(80,240); const x = targetX + Math.cos(p.phase)*scatter, y = targetY + Math.sin(p.phase)*scatter;
+      const appear = clamp(reveal*1.6 - p.z*.7,0,1); const alpha = appear*fade*(.4 + .6*(1-p.z));
+      if (alpha<=0) continue;
+      rctx.fillStyle = `hsla(${p.hue}, 95%, ${p.hue<330?70:60}%, ${alpha})`;
+      rctx.shadowBlur = 10; rctx.shadowColor = `rgba(255,50,120,${alpha*.65})`;
+      rctx.beginPath(); rctx.arc(x,y,p.size*(.8+appear),0,Math.PI*2); rctx.fill();
+    }
+    rctx.globalCompositeOperation='source-over'; rctx.shadowBlur=0;
+  }
+  function hearts() {
+    const scene=document.querySelector('.scene');
+    for (let i=0;i<7;i++) { const el=document.createElement('span'); el.className='heart'; el.textContent=i%3===0?'✦':'·'; el.style.left=rnd(5,95)+'%'; el.style.bottom=rnd(-5,25)+'%'; el.style.animationDelay=rnd(0,4)+'s'; el.style.animationDuration=rnd(5.5,9)+'s'; el.style.setProperty('--drift',rnd(-60,60)+'px'); scene.appendChild(el); }
+  }
+  function loop(now) { const t=(now-start)/1000; drawSpace(t); drawRose(t); frame=requestAnimationFrame(loop); if (t>15.5) { cancelAnimationFrame(frame); document.getElementById('lineTwo').classList.add('show'); document.getElementById('restart').classList.add('show'); } }
+  function begin() { start=performance.now(); document.getElementById('lineOne').classList.add('show'); document.getElementById('lineTwo').classList.remove('show'); document.getElementById('restart').classList.remove('show'); cancelAnimationFrame(frame); requestAnimationFrame(loop); }
+  document.getElementById('restart').addEventListener('click', () => { makeRose(); begin(); });
+  document.getElementById('hug').addEventListener('click', () => { tg?.sendData(JSON.stringify({action:'hug', recipient})); document.getElementById('hug').textContent='Объятие отправлено 💗'; });
+  window.addEventListener('resize', resize); resize(); hearts(); begin();
+})();
+</script>
+</body>
+</html>
