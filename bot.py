@@ -15,7 +15,7 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEB_APP_URL = os.getenv("WEB_APP_URL", "").strip().rstrip("/")
-BOT_USERNAME = os.getenv("BOT_USERNAME", "podzravki_app").strip().lstrip("@")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "pozdravki_app").strip().lstrip("@")
 DEFAULT_RECIPIENT = os.getenv("CARD_RECIPIENT", "тебя").strip() or "тебя"
 SENDER_NAME = os.getenv("SENDER_NAME", "твоего человека").strip() or "твоего человека"
 
@@ -43,17 +43,19 @@ def decode_recipient(payload: str) -> str:
 
 
 def share_url(recipient: str = DEFAULT_RECIPIENT) -> str:
-    bot_link = f"https://t.me/{BOT_USERNAME}?start=card"
-    bot_link = f"https://t.me/{BOT_USERNAME}?start=card_{encode_recipient(recipient)}"
+    # Share the card itself so the recipient opens it in one tap.
+    # The bot link remains available from /start and /card for the sender.
+    card_query = f"name={quote(recipient, safe='')}&from={quote(SENDER_NAME, safe='')}"
+    card_link = f"{WEB_APP_URL}/?{card_query}"
     share_text = "Я сделал для тебя маленькую открытку к дню рождения и Новому году 💌"
-    return f"https://t.me/share/url?url={quote(bot_link)}&text={quote(share_text)}"
+    return f"https://t.me/share/url?url={quote(card_link, safe='')}&text={quote(share_text, safe='')}"
 
 
 def card_keyboard(recipient: str) -> InlineKeyboardMarkup:
-    query = f"name={quote(recipient)}&from={quote(SENDER_NAME)}"
+    query = f"name={quote(recipient, safe='')}&from={quote(SENDER_NAME, safe='')}"
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="Открыть открытку ✨", web_app=WebAppInfo(url=f"{WEB_APP_URL}?{query}"))]
+            [InlineKeyboardButton(text="Открыть открытку ✨", web_app=WebAppInfo(url=f"{WEB_APP_URL}/?{query}"))]
             , [InlineKeyboardButton(text="Отправить ей 💌", url=share_url(recipient))]
         ]
     )
@@ -78,7 +80,7 @@ async def start_handler(message: Message) -> None:
 @router.message(Command("share"))
 async def share_handler(message: Message) -> None:
     await message.answer(
-        "Нажми кнопку ниже и выбери её чат. Она получит ссылку, откроет бота и увидит открытку.",
+        "Нажми кнопку ниже и выбери её чат. Она получит ссылку и сразу откроет открытку.",
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[[InlineKeyboardButton(text="Отправить ей 💌", url=share_url(DEFAULT_RECIPIENT))]]
         ),
