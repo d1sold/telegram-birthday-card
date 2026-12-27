@@ -86,10 +86,12 @@
   const sctx = space.getContext('2d');
   const rctx = rose.getContext('2d');
   let W = 0, H = 0, dpr = 1, start = performance.now(), frame;
-  const particles = [], stars = [];
+  const glyphs = [], stars = [];
   const rnd = (a,b) => a + Math.random() * (b-a);
   const clamp = (x,a,b) => Math.max(a, Math.min(b,x));
-  const ease = x => x < .5 ? 2*x*x : 1 - Math.pow(-2*x+2,2)/2;
+  const smooth = x => x*x*(3-2*x);
+  const easeOut = x => 1 - Math.pow(1-x,3);
+  const hash = n => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -102,19 +104,45 @@
     stars.length = 0;
     for (let i=0; i<70; i++) stars.push({x:rnd(0,W), y:rnd(0,H), r:rnd(.4,1.5), a:rnd(.18,.7), tw:rnd(.4,1.4), p:rnd(0,Math.PI*2)});
   }
-  // Rose curve: r = a * (1 - cos(theta)), with soft petals and a glowing core.
+  // Build one fixed ASCII grid. Every character keeps its own trajectory, so the
+  // animation stays fluid and never jitters from frame-to-frame randomness.
   function makeRose() {
-    particles.length = 0;
-    const cx = W/2, cy = H*.48, scale = Math.min(W,H)*.16;
-    for (let i=0; i<1550; i++) {
-      const t = rnd(0, Math.PI*2), petal = 1 + .22*Math.sin(5*t) + .1*Math.sin(9*t);
-      const radius = scale * (0.32 + .68*Math.sqrt(Math.random())) * petal;
-      const x = cx + Math.cos(t) * radius * (1.05 + .15*Math.sin(3*t));
-      const y = cy + Math.sin(t) * radius * .78;
-      const swirl = Math.sin(t*4 + radius/scale*9);
-      particles.push({x,y, ox:x, oy:y, z:rnd(0,1), size:rnd(.55,1.65), hue:rnd(340,355), phase:rnd(0,Math.PI*2), drift:rnd(-1,1), swirl});
+    glyphs.length = 0;
+    const cellW = 6.1, cellH = 9.2, roseW = Math.min(W*.78, 360), roseH = Math.min(H*.42, 330);
+    const cols = Math.max(34, Math.floor(roseW/cellW));
+    const rows = Math.max(28, Math.floor(roseH/cellH));
+    const cx = W/2, cy = H*.46;
+    const alphabet = '·.:+*x#%@';
+    let order = 0;
+    for (let row=0; row<rows; row++) {
+      const ny = (row/(rows-1))*2-1;
+      for (let col=0; col<cols; col++) {
+        const nx = (col/(cols-1))*2-1;
+        const r = Math.hypot(nx, ny/1.05), a = Math.atan2(ny/1.05, nx);
+        const boundary = .52 + .22*Math.cos(5*a) + .095*Math.cos(10*a) + .035*Math.sin(15*a);
+        const inside = r < boundary;
+        const inner = r < .34 + .07*Math.cos(4*a + r*8);
+        const petalLines = .5 + .5*Math.sin(5*a + r*18 + Math.sin(a*3)*.7);
+        const edge = clamp((boundary-r)/.22, 0, 1);
+        const intensity = clamp((inside ? .28 + .58*(1-r/Math.max(boundary,.01)) + .14*petalLines : 0) + (inner ? .13 : 0), 0, 1);
+        if (!inside || hash(order*1.37+3) > .84 + intensity*.15) { order++; continue; }
+        const tx = cx + nx*roseW/2, ty = cy + ny*roseH/2;
+        const h = hash(order+9), phase = hash(order+31)*Math.PI*2;
+        const glyphIndex = clamp(Math.floor(intensity*(alphabet.length-1) + (edge>.7?1:0)), 0, alphabet.length-1);
+        glyphs.push({ tx, ty, glyphIndex, phase, hue: h<.12 ? 48+h*35 : 335+h*24,
+          delay: (r/.95)*2.1 + h*1.55, exitDelay: h*1.7, scatterX: cx+(hash(order+40)-.5)*W*.9,
+          scatterY: cy+(hash(order+70)-.5)*H*.6, exitAngle: hash(order+90)*Math.PI*2, seed: h });
+        order++;
+      }
     }
-    for (let i=0; i<180; i++) particles.push({x:cx+rnd(-14,14), y:cy+rnd(-10,10), ox:cx+rnd(-14,14), oy:cy+rnd(-10,10), z:rnd(.2,1), size:rnd(.8,2.1), hue:rnd(45,58), phase:rnd(0,Math.PI*2), drift:rnd(-1,1), swirl:0});
+    // A compact golden spiral in the heart keeps the centre readable.
+    for (let i=0; i<90; i++) {
+      const u=i/89, a=u*Math.PI*5.2, rad=5+u*42;
+      const h=hash(i+811), phase=hash(i+901)*Math.PI*2;
+      glyphs.push({tx:cx+Math.cos(a)*rad, ty:cy+Math.sin(a)*rad*.72, glyphIndex:5+Math.floor(h*4), phase,
+        hue:45+h*18, delay:.35+u*1.3, exitDelay:h*1.5, scatterX:cx+(h-.5)*W*.6, scatterY:cy+(hash(i+930)-.5)*H*.45,
+        exitAngle:hash(i+960)*Math.PI*2, seed:h});
+    }
   }
   function drawSpace(t) {
     sctx.clearRect(0,0,W,H);
@@ -125,19 +153,29 @@
     }
   }
   function drawRose(t) {
-    rctx.clearRect(0,0,W,H); const reveal=clamp((t-.8)/4.8,0,1), fade=1-clamp((t-11.8)/3.2,0,1), cx=W/2, cy=H*.48;
+    rctx.clearRect(0,0,W,H);
+    rctx.font='700 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rctx.textAlign='center'; rctx.textBaseline='middle';
     rctx.globalCompositeOperation='lighter';
-    for (const p of particles) {
-      const n = Math.sin(p.phase + t*1.8) * 2.2, wave = Math.sin(t*1.6 + p.z*7 + p.swirl*2) * 2.5;
-      const targetX = p.ox + n + wave*p.drift, targetY = p.oy + n*.45 + wave;
-      const scatter = (1-reveal)*rnd(80,240); const x = targetX + Math.cos(p.phase)*scatter, y = targetY + Math.sin(p.phase)*scatter;
-      const appear = clamp(reveal*1.6 - p.z*.7,0,1); const alpha = appear*fade*(.4 + .6*(1-p.z));
-      if (alpha<=0) continue;
-      rctx.fillStyle = `hsla(${p.hue}, 95%, ${p.hue<330?70:60}%, ${alpha})`;
-      rctx.shadowBlur = 10; rctx.shadowColor = `rgba(255,50,120,${alpha*.65})`;
-      rctx.beginPath(); rctx.arc(x,y,p.size*(.8+appear),0,Math.PI*2); rctx.fill();
+    const breathe = 1 + .018*Math.sin(t*1.7), turn = .035*Math.sin(t*.9), cx=W/2, cy=H*.46;
+    const glow = rctx.createRadialGradient(cx,cy,10,cx,cy,Math.min(W,H)*.25);
+    glow.addColorStop(0,'rgba(255,42,122,.14)'); glow.addColorStop(1,'rgba(255,42,122,0)');
+    rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.25,cy-Math.min(W,H)*.25,Math.min(W,H)*.5,Math.min(W,H)*.5);
+    for (const g of glyphs) {
+      const build=smooth(clamp((t-.25-g.delay)/2.75,0,1));
+      const q=easeOut(build), ox=g.tx-cx, oy=g.ty-cy;
+      const rx=(ox*Math.cos(turn)-oy*Math.sin(turn))*breathe+cx;
+      const ry=(ox*Math.sin(turn)+oy*Math.cos(turn))*breathe+cy;
+      let x=g.scatterX+(rx-g.scatterX)*q, y=g.scatterY+(ry-g.scatterY)*q;
+      const d=smooth(clamp((t-11.45-g.exitDelay)/3.55,0,1));
+      x+=Math.cos(g.exitAngle)*d*d*72; y-=d*d*(78+42*g.seed);
+      const alpha=clamp(q*(1-d)*(.48+.42*g.seed),0,1); if(alpha<=.01) continue;
+      const flicker=Math.sin(t*2.15+g.phase)*.7;
+      const idx=clamp(Math.round(g.glyphIndex+flicker),0,8);
+      rctx.fillStyle=`hsla(${g.hue}, 94%, ${g.hue<100?68:65}%, ${alpha})`;
+      rctx.fillText('·.:+*x#%@'[idx],x,y);
     }
-    rctx.globalCompositeOperation='source-over'; rctx.shadowBlur=0;
+    rctx.globalCompositeOperation='source-over';
   }
   function hearts() {
     const scene=document.querySelector('.scene');
