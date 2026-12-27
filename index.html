@@ -149,8 +149,9 @@
     const x=point.x*c-point.y*s;
     const y=point.x*s+point.y*c;
     const depth=point.z;
-    const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
-    return { x:W/2+x*scale, y:H*.43-y*scale, depth };
+    const viewport=Math.min(W,H*0.72);
+    const scale=viewport*0.52/(1.55-depth*0.30);
+    return { x:W/2+x*scale, y:H*.44-y*scale, depth };
   }
 
   function cellKey(x,y) { return x + ':' + y; }
@@ -191,7 +192,7 @@
   function renderBloom(t) {
     rctx.clearRect(0,0,W,H);
     const {cells}=buildCells(t);
-    const cx=W/2, cy=H*.43;
+    const cx=W/2, cy=H*.44;
     const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
     glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
     rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
