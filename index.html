@@ -118,39 +118,41 @@
     const phi = 2 * Math.PI * i / k + layer * 0.07;
     const opened = ease(bloom);
     const tilt = mix(0.06, 0.30 + layer * 0.21, opened);
-    const a = tilt + (0.12 + layer * 0.035 + opened * 0.09) * u * u;
     const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
     const radial = u * length;
     const side = v * width;
-    // The source's along()/rotate() pair makes a curved strip in the flower
-    // plane.  Keep the strip in X/Y so every layer forms a visible rosette,
-    // and use Z for the shallow depth that the z-buffer resolves.
-    const bend = (a - 0.05) * 0.62 * u * u;
-    const angle = phi + bend;
-    const faceRadius = radial * (0.90 + 0.10 * Math.cos(a));
+    // Curving the centerline in the flower plane makes the nested spiral that
+    // is visible in the terminal animation.  Tilt is retained as petal camber
+    // and depth, exactly where the original bloom parameter affects the form.
+    const curl = (0.16 + layer * 0.055 + opened * 0.16) * u * u;
+    const angle = phi + curl;
     const cp=Math.cos(angle), sp=Math.sin(angle);
-    const x = faceRadius * cp - side * sp;
-    const y = faceRadius * sp + side * cp;
-    const z = radial * Math.sin(a) * 0.34 + side * 0.24 + Math.sin(Math.PI*u) * width * 0.12;
+    const x = radial * cp - side * sp;
+    const y = radial * sp + side * cp;
+    const camber = Math.sin(Math.PI * u) * (0.07 + layer * 0.022 + opened * 0.08);
+    const z = camber + radial * Math.sin(tilt) * 0.12 + side * 0.055;
     const p = { x, y, z };
-    const n0 = normalize({ x: cp * 0.72 - sp * 0.20, y: sp * 0.72 + cp * 0.20, z: 0.72 });
-    return { p, n: n0, u, layer };
+    const n = normalize({ x: 0.35 * cp, y: 0.35 * sp, z: 0.82 });
+    return { p, n, u, layer };
   }
   function shade(normal, light={x:-.45,y:-.70,z:.55}) {
     const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
     const rim = Math.pow(1 - Math.abs(normal.y), 2) * 0.35;
     return 0.10 + 0.78 * diffuse + rim;
   }
-  // The source rotates the flower around its vertical axis before projecting
-  // it to the terminal.  Keeping the y coordinate on screen preserves the
-  // layered, top-facing rose silhouette from the video.
+  // Keep the terminal flower face-on while giving each layer a small depth.
+  // The source rotates the model continuously, but its screen projection keeps
+  // the circular silhouette readable throughout that yaw.
   function project(point, yaw) {
-    const cyaw=Math.cos(yaw), syaw=Math.sin(yaw);
-    const x=point.x*cyaw-point.z*syaw;
-    const depth=point.x*syaw+point.z*cyaw;
+    const turn = yaw * 0.22;
+    const c=Math.cos(turn), s=Math.sin(turn);
+    const x=point.x*c-point.y*s;
+    const y=point.x*s+point.y*c;
+    const depth=point.z;
     const scale=Math.min(W,H)*0.52/(1.55-depth*0.30);
-    return { x:W/2+x*scale, y:H*.46-point.y*scale, depth };
+    return { x:W/2+x*scale, y:H*.43-y*scale, depth };
   }
+
   function cellKey(x,y) { return x + ':' + y; }
 
   function drawSpace(t) {
@@ -189,7 +191,7 @@
   function renderBloom(t) {
     rctx.clearRect(0,0,W,H);
     const {cells}=buildCells(t);
-    const cx=W/2, cy=H*.46;
+    const cx=W/2, cy=H*.43;
     const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
     glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
     rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
