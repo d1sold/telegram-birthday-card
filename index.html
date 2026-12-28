@@ -40,7 +40,7 @@
     #rose { z-index: 1; pointer-events: none; }
     .top { position: absolute; top: max(42px, env(safe-area-inset-top)); left: 0; right: 0; z-index: 3; text-align: center; padding: 0 20px; }
     .eyebrow { color: var(--muted); font-size: 12px; letter-spacing: .18em; text-transform: uppercase; opacity: .85; }
-    h1 { margin: 10px 0 0; font-size: clamp(26px, 8vw, 39px); font-weight: 500; letter-spacing: .01em; text-shadow: 0 0 22px rgba(255, 104, 158, .45); }
+    h1 { margin: 10px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(24px, 7vw, 38px); font-weight: 500; letter-spacing: .01em; text-shadow: 0 0 22px rgba(255, 104, 158, .45); }
     .cursor { display: inline-block; width: 2px; height: 1.05em; margin-left: 5px; background: var(--pink); vertical-align: -.12em; animation: blink .9s steps(1) infinite; }
     @keyframes blink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
     .message { position: absolute; z-index: 3; left: 18px; right: 18px; bottom: max(100px, calc(env(safe-area-inset-bottom) + 86px)); text-align: center; }
@@ -62,7 +62,7 @@
     <canvas id="rose" aria-hidden="true"></canvas>
     <div class="top">
       <div class="eyebrow">31 декабря · 1 января</div>
-      <h1 id="headline">Для тебя<span class="cursor"></span></h1>
+      <h1 id="headline">для тебя:<span class="cursor"></span></h1>
     </div>
     <div class="message">
       <p id="lineOne">Даже если между нами расстояние, в этот момент я рядом с тобой.</p>
@@ -80,7 +80,8 @@
   const params = new URLSearchParams(location.search);
   const recipient = params.get('name') || 'тебя';
   const headline = document.getElementById('headline');
-  headline.firstChild.textContent = recipient === 'тебя' ? 'Для тебя' : `${recipient}, это для тебя`;
+  headline.firstChild.textContent = 'для тебя:';
+  if (recipient !== 'тебя') document.getElementById('lineOne').textContent = `${recipient}, даже если между нами расстояние, в этот момент я рядом с тобой.`;
 
   const space = document.getElementById('space');
   const rose = document.getElementById('rose');
@@ -90,7 +91,7 @@
   // The animation below is a browser port of the bloom.py scene from the video.
   // Petals are sampled as a small 3D surface and written through a cell z-buffer,
   // so the visible character is chosen by depth exactly like screen.put(...).
-  const WORD = 'для тебя ';
+  const WORD = '·•:+=*#';
   const LAYERS = [[3, .30], [4, .42], [5, .55], [5, .67], [6, .80]];
   const clamp = (x,a,b) => Math.max(a, Math.min(b,x));
   const ease = x => { x = clamp(x, 0, 1); return x*x*(3-2*x); };
@@ -113,39 +114,36 @@
     for (let i=0; i<70; i++) stars.push({x:rnd(0,W), y:rnd(0,H), r:rnd(.4,1.5), a:rnd(.18,.7), tw:rnd(.4,1.4), p:rnd(0,Math.PI*2)});
   }
 
-  // Equivalent to petal(layer, i, u, v, bloom) in bloom.py.
+  // Browser version of the video's curved petal ribbon.
+  // WORD is only a texture inside each petal. The headline stays separate.
   function petal(layer, i, u, v, bloom) {
     const [k, length] = LAYERS[layer];
-    const phi = 2 * Math.PI * i / k + layer * 0.07;
     const opened = ease(bloom);
-    const tilt = mix(0.06, 0.30 + layer * 0.21, opened);
-    const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
-    const radial = u * length;
-    const side = v * width * 0.28;
-    // Curving the centerline in the flower plane makes the nested spiral that
-    // is visible in the terminal animation.  Tilt is retained as petal camber
-    // and depth, exactly where the original bloom parameter affects the form.
-    const curl = (1.55 + layer * 0.28 + opened * 0.82) * u * u;
+    const phi = 2 * Math.PI * i / k + layer * 0.10;
+    // Inner petals curl more tightly. Outer petals open into broad lobes.
+    const curl = (1.72 - layer * 0.22 + opened * 0.28) * u * u;
     const angle = phi + curl;
-    const cp=Math.cos(angle), sp=Math.sin(angle);
+    const radial = length * (0.08 + 0.92 * u);
+    const width = length * Math.pow(Math.sin(Math.PI * u), 0.75);
+    const side = v * width * (0.26 + 0.06 * opened);
+    const cp = Math.cos(angle), sp = Math.sin(angle);
     const x = radial * cp - side * sp;
     const y = radial * sp + side * cp;
-    const camber = Math.sin(Math.PI * u) * (0.07 + layer * 0.022 + opened * 0.08);
-    const ridge = Math.cos(Math.PI * v) * 0.08;
-    const turnRelief = Math.sin(angle * 2 + layer * 0.8) * Math.sin(Math.PI * u) * 0.14;
-    const z = layer * 0.03 - (1 - Math.abs(v)) * 0.52 + camber + ridge + turnRelief * 0.25 + radial * Math.sin(tilt) * 0.12 + side * 0.10;
-    const p = { x, y, z };
-    const n = normalize({ x: cp * (0.72 - 0.44 * u), y: sp * (0.72 - 0.44 * u), z: 0.44 + 0.62 * Math.sin(Math.PI * u) + 0.25 * Math.cos(Math.PI * v) });
-    return { p, n, u, v, layer };
+    const edge = 1 - Math.abs(v);
+    const camber = Math.sin(Math.PI * u) * (0.11 + layer * 0.022 + opened * 0.06);
+    const z = layer * 0.08 + camber - Math.pow(Math.abs(v), 1.7) * 0.20 + radial * 0.08;
+    const n = normalize({
+      x: cp * (0.74 - 0.46 * u) - sp * v * 0.28,
+      y: sp * (0.74 - 0.46 * u) + cp * v * 0.28,
+      z: 0.44 + 0.72 * Math.sin(Math.PI * u) - 0.24 * Math.abs(v)
+    });
+    return { p:{x,y,z}, n, u, v, layer, petalIndex:i, edge };
   }
   function shade(normal, light={x:-.45,y:-.70,z:.55}) {
     const diffuse = Math.max(0, normal.x*light.x + normal.y*light.y + normal.z*light.z);
     const rim = Math.pow(1 - Math.abs(normal.y), 2) * 0.35;
     return 0.10 + 0.78 * diffuse + rim;
   }
-  // Keep the terminal flower face-on while giving each layer a small depth.
-  // The source rotates the model continuously, but its screen projection keeps
-  // the circular silhouette readable throughout that yaw.
   function project(point, yaw) {
     const turn = yaw * 0.22;
     const c=Math.cos(turn), s=Math.sin(turn);
@@ -153,7 +151,7 @@
     const y=point.x*s+point.y*c;
     const depth=point.z;
     const viewport=Math.min(W,H*0.72);
-    const scale=viewport*0.52/(1.55-depth*0.30);
+    const scale=viewport*0.64/(1.55-depth*0.30);
     return { x:W/2+x*scale, y:H*.44-y*scale, depth };
   }
 
@@ -170,58 +168,76 @@
 
   function buildCells(t) {
     const bloom=ease((t-0.7)/4.3), yaw=t*0.45;
-    const cellW = 5.2, cellH = 8.2;
-    const cells = new Map();
-    for (let layer=0; layer<LAYERS.length; layer++) {
+    const cells = [];
+    const seams = [];
+    const cols = 26, rows = 15;
+    // Draw outer layers first and the spiral core last.
+    for (let layer=LAYERS.length-1; layer>=0; layer--) {
       const [k] = LAYERS[layer];
-      for (let i=0;i<k;i++) for (let gu=0;gu<16;gu++) for (let gv=0;gv<13;gv++) {
-        const u=(gu+0.5)/16, v=(gv/12)*2-1;
-        const sample=petal(layer,i,u,v,bloom), q=project(sample.p,yaw);
-        const x=Math.round(q.x/cellW), y=Math.round(q.y/cellH);
-        if (x<0 || y<0 || q.x>W || q.y>H) continue;
-        // screen.put(x, y, ch, ...) keeps the closest depth in zbuf.
-        const key=cellKey(x,y), old=cells.get(key);
-        if (old && old.depth <= q.depth) continue;
-        const edgeLight=0.28 + 0.72 * (1 - Math.abs(sample.v));
-        const intensity=clamp(shade(sample.n) * edgeLight,0,1);
-        const ch=WORD[((x + y*3) % WORD.length + WORD.length) % WORD.length];
-        if (ch === ' ') continue;
-        const reveal=ease(clamp((bloom*1.25 - u*.55 - layer*.035)*2.1,0,1));
-        cells.set(key,{x:x*cellW,y:y*cellH,depth:q.depth,ch,intensity,layer,alpha:(.14+.86*reveal)*(0.35+0.65*edgeLight),seed:hash(x*17+y*31+layer*7)});
+      for (let i=0;i<k;i++) {
+        const edgeA=[], edgeB=[];
+        for (let gu=0;gu<cols;gu++) {
+          const u=(gu+0.5)/cols;
+          for (const [gv, edgePath] of [[-0.88, edgeA], [0.88, edgeB]]) {
+            const sample=petal(layer,i,u,gv,bloom), q=project(sample.p,yaw);
+            edgePath.push([q.x,q.y]);
+          }
+          for (let gv=0;gv<rows;gv++) {
+            const v=(gv/(rows-1))*1.76-0.88;
+            const sample=petal(layer,i,u,v,bloom), q=project(sample.p,yaw);
+            if (q.x<0 || q.y<0 || q.x>W || q.y>H) continue;
+            const reveal=ease(clamp((bloom*1.25 - u*.55 - layer*.035)*2.1,0,1));
+            const intensity=clamp(shade(sample.n) * (.24+.76*sample.edge),0,1);
+            const ch=WORD[((gu*13 + gv*7 + layer*11 + i*3) % WORD.length + WORD.length) % WORD.length];
+            if (ch === ' ') continue;
+            cells.push({x:q.x,y:q.y,depth:q.depth,ch,intensity,layer,
+              alpha:(.14+.72*reveal)*(.30+.70*sample.edge),
+              seed:hash(gu*17+gv*31+layer*7+i*19)});
+          }
+        }
+        seams.push(edgeA, edgeB);
       }
     }
-    return {cells, cellW, cellH};
+    return {cells, seams};
   }
 
   function renderBloom(t) {
     rctx.clearRect(0,0,W,H);
-    const {cells}=buildCells(t);
+    const {cells,seams}=buildCells(t);
     const cx=W/2, cy=H*.44;
-    const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.28);
-    glow.addColorStop(0,'rgba(255,42,122,.18)'); glow.addColorStop(1,'rgba(255,42,122,0)');
-    rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.28,cy-Math.min(W,H)*.28,Math.min(W,H)*.56,Math.min(W,H)*.56);
-    rctx.font='700 8px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const glow = rctx.createRadialGradient(cx,cy,8,cx,cy,Math.min(W,H)*.30);
+    glow.addColorStop(0,'rgba(255,42,122,.20)'); glow.addColorStop(1,'rgba(255,42,122,0)');
+    rctx.fillStyle=glow; rctx.fillRect(cx-Math.min(W,H)*.30,cy-Math.min(W,H)*.30,Math.min(W,H)*.60,Math.min(W,H)*.60);
+    rctx.font='700 7px ui-monospace, SFMono-Regular, Menlo, monospace';
     rctx.textAlign='center'; rctx.textBaseline='middle';
-    rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.55)';
-    for (const cell of cells.values()) {
-      const l=cell.intensity;
-      const layerTint = 12 * ((cell.layer || 0) / (LAYERS.length - 1));
-      rctx.fillStyle=`rgba(255,${Math.round(32+170*l+layerTint)},${Math.round(58+170*l+layerTint)},${cell.alpha})`;
+    rctx.globalCompositeOperation='source-over'; rctx.shadowBlur=2; rctx.shadowColor='rgba(255,55,135,.42)';
+    for (const cell of cells) {
+      const l=cell.intensity * (0.66 + 0.34 * ((cell.layer || 0) / (LAYERS.length - 1)));
+      const layerTint = 14 * ((cell.layer || 0) / (LAYERS.length - 1));
+      rctx.fillStyle=`rgba(255,${Math.round(42+185*l+layerTint)},${Math.round(68+165*l+layerTint)},${cell.alpha})`;
       rctx.fillText(cell.ch,cell.x,cell.y);
     }
-    rctx.shadowBlur=0; rctx.globalCompositeOperation='source-over';
+    // The reference has dark contour seams between the broad ribbons.
+    rctx.globalCompositeOperation='source-over'; rctx.shadowBlur=0;
+    rctx.strokeStyle=`rgba(18,2,18,${0.10 + 0.14 * ease((t-1.6)/4.0)})`; rctx.lineWidth=0.8;
+    for (const path of seams) {
+      if (path.length<2) continue;
+      rctx.beginPath(); rctx.moveTo(path[0][0],path[0][1]);
+      for (let j=1;j<path.length;j++) rctx.lineTo(path[j][0],path[j][1]);
+      rctx.stroke();
+    }
     return cells;
   }
   function beginDissolve(t) {
     if (dissolveParticles) return;
     const {cells}=buildCells(10.6);
     dissolveParticles=[];
-    for (const c of cells.values()) dissolveParticles.push({ ...c, x:c.x, y:c.y, vx:10+hash(c.x+c.y)*34, phase:hash(c.x*2+c.y*5)*Math.PI*2, alpha:c.alpha });
+    for (const c of cells) dissolveParticles.push({ ...c, x:c.x, y:c.y, vx:10+hash(c.x+c.y)*34, phase:hash(c.x*2+c.y*5)*Math.PI*2, alpha:c.alpha });
   }
   function dissolve(t, dt) {
     beginDissolve(t);
-    rctx.clearRect(0,0,W,H); rctx.font='700 8px ui-monospace, SFMono-Regular, Menlo, monospace'; rctx.textAlign='center'; rctx.textBaseline='middle';
-    rctx.globalCompositeOperation='lighter'; rctx.shadowBlur=5; rctx.shadowColor='rgba(255,55,135,.45)';
+    rctx.clearRect(0,0,W,H); rctx.font='700 7px ui-monospace, SFMono-Regular, Menlo, monospace'; rctx.textAlign='center'; rctx.textBaseline='middle';
+    rctx.globalCompositeOperation='source-over'; rctx.shadowBlur=3; rctx.shadowColor='rgba(255,55,135,.45)';
     for (const p of dissolveParticles) {
       p.vx += 60 * dt; p.x += p.vx * dt; p.y += Math.sin(t*3+p.phase) * 18 * dt; p.alpha *= Math.exp(-1.7*dt);
       if (p.alpha < .01) continue;
